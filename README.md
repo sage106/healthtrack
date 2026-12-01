@@ -112,3 +112,29 @@ npm test
 
 - `npm run test:server`: Runs validation, route, sorting, error-handling, and 30-day aggregation tests with `node --test`.
 - `npm run test:client`: Runs frontend form validation, 30-day series alignment, and API network/server error tests with Vitest.
+
+## Key Decisions
+
+1. **MERN Stack with MongoDB Atlas (`mongoose` + Express + React/TypeScript + Node.js)**:
+   - Chosen so the application uses cloud-hosted persistent storage (MongoDB Atlas), a clear REST API layer with strict input validation, and a strongly typed React UI served from a single Express process in production (`npm run build && npm start`).
+2. **Normalized `Patient` and `SymptomLog` Collections**:
+   - Storing patient names in a separate `patients` collection keyed by unique `patientId` avoids duplicating `patientName` across every symptom document and keeps name edits consistent across all charts and tables.
+3. **`patientId`-Only Lookup + Mandatory Patient Name**:
+   - Because multiple patients can share the same name (e.g., two `"John Smith"` patients), lookup is strictly by `patientId`. Once a `patientId` is opened, the patient's name resolves automatically and displays paired with their ID (`Name (patientId)`) across the dashboard. New `patientId` submissions enforce a non-empty `patientName`.
+4. **Unique Timestamps & Chronological Ascending Order**:
+   - `SymptomLog` enforces a compound unique index `{ patientId: 1, timestamp: 1 }`. When `timestamp` is omitted, the service assigns a strictly increasing UTC millisecond timestamp so rapid sequential logs never collide. `GET` queries sort `{ timestamp: 1, _id: 1 }` so the UI table naturally renders the newest entry at the bottom.
+5. **Custom Accessible SVG 30-Day Line Chart**:
+   - Implemented a dependency-free SVG line chart backed by a MongoDB `$match` + `$group` aggregation pipeline, eliminating third-party chart bundle/CDN fragility while supporting keyboard focus and hover tooltips.
+6. **Resilient Frontend Error Handling**:
+   - `symptomApi.ts` classifies network outages, timeouts (`AbortController`), validation (`400`), conflicts (`409`), and database unavailability (`503`) into typed `ApiError` states. The form preserves user inputs on failure and provides one-click **Retry**.
+
+## AI Usage
+
+- **AI Tool Used**: **Antigravity** (powered by Gemini).
+- **Parts Touched by AI**: Initial project scaffolding (`package.json`, `vite.config.ts`, `tsconfig.json`), Mongoose schema and aggregation boilerplate, Express validation/routing structure, React + TypeScript UI components, custom SVG trend chart, automated test suites (`node --test` and Vitest), and initial README drafting.
+- **Human Direction, Verification & Changes**:
+  - Directed the stack shift from SQLite to **MERN + MongoDB Atlas** for production-style cloud persistence.
+  - Designed the **patient-safety constraint** requiring `patientId`-only search (never searching by ambiguous patient names) while enforcing that every `patientId` has a name displayed across the dashboard once opened.
+  - Configured the `.env` MongoDB Atlas connection and verified all 15 backend tests, 10 frontend tests, TypeScript/Vite production builds, and live browser UI flows end-to-end.
+  - Audited and refined edge cases including Windows ESM path detection in `seed.js`, exact unrounded `windowAverageSeverity` weighted aggregation, route handler deduplication, and `patientId` trimming in the UI.
+
