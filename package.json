@@ -4,6 +4,9 @@
   "description": "HealthTrack - MERN patient symptom logging and 30-day severity trend visualization app",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "concurrently -n API,UI -c cyan,green \"node --watch server/src/index.js\" \"vite\"",
     "dev:server": "node --watch server/src/index.js",

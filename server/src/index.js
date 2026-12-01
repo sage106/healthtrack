@@ -15,8 +15,8 @@ async function startServer() {
   }
 
   const app = createApp();
-  const server = app.listen(PORT, () => {
-    console.log(`HealthTrack server listening on http://localhost:${PORT}`);
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`HealthTrack server listening on http://0.0.0.0:${PORT}`);
   });
 
   const shutdown = async (signal) => {

@@ -90,6 +90,16 @@ npm run seed
   npm start
   ```
 
+### 5. Deploy to Render
+
+This repository includes a [`render.yaml`](render.yaml) Blueprint for one-click deployment on Render:
+
+1. Create a new **Web Service** (or **Blueprint**) on [Render](https://dashboard.render.com) connected to `https://github.com/sage106/healthtrack`.
+2. Build Command: `npm install --include=dev && npm run build`
+3. Start Command: `npm start`
+4. Health Check Path: `/api/health`
+5. Add environment variable `MONGODB_URI` with your MongoDB Atlas connection string, and ensure Atlas **Network Access** permits connections from Render (`0.0.0.0/0` or Render's outbound IPs).
+
 ## API Reference
 
 | Method | Endpoint | Description |
