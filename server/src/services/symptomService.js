@@ -215,9 +215,9 @@ export async function getSeverityTrendsByPatient(
   }));
 
   const summary = summaryRows[0];
-  const windowLogsCount = points.reduce((sum, point) => sum + point.count, 0);
-  const windowWeightedSum = points.reduce(
-    (sum, point) => sum + point.averageSeverity * point.count,
+  const windowLogsCount = dailyRows.reduce((sum, row) => sum + row.count, 0);
+  const windowWeightedSum = dailyRows.reduce(
+    (sum, row) => sum + row.averageSeverity * row.count,
     0
   );
 

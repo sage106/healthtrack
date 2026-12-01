@@ -11,10 +11,10 @@ import { SeverityTrendChart } from './components/SeverityTrendChart';
 import { SymptomForm } from './components/SymptomForm';
 import { SymptomTable } from './components/SymptomTable';
 import type { SymptomLog, TrendPoint, TrendSummary } from './types/symptom';
+import { isValidPatientIdFormat } from './utils/trendUtils';
 
 const DEFAULT_PATIENT_ID = 'PAT-1001';
 const SAMPLE_PATIENT_NAME = 'Maya Lin';
-const PATIENT_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 function buildClientSampleEntries(patientId: string, patientName: string) {
   const now = new Date();
@@ -156,7 +156,7 @@ export function App() {
   // Resolve patient name strictly by patientId as the user types in the form/lookup.
   useEffect(() => {
     const trimmed = patientInput.trim();
-    if (!trimmed || !PATIENT_ID_PATTERN.test(trimmed)) {
+    if (!isValidPatientIdFormat(trimmed)) {
       setFormResolvedName(null);
       setIsCheckingPatient(false);
       return;
@@ -223,6 +223,7 @@ export function App() {
     if (!trimmed) {
       return;
     }
+    setPatientInput(trimmed);
     setHighlightedLogId(null);
     if (trimmed === activePatientId) {
       void loadPatientData(trimmed);

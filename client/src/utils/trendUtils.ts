@@ -26,6 +26,14 @@ export interface ChartDaySlot {
 }
 
 /**
+ * Checks whether a patientId string matches the allowed format.
+ */
+export function isValidPatientIdFormat(patientId: string): boolean {
+  const trimmed = patientId.trim();
+  return trimmed.length > 0 && trimmed.length <= 64 && PATIENT_ID_PATTERN.test(trimmed);
+}
+
+/**
  * Validates symptom submission fields on the client prior to API dispatch.
  */
 export function validateSymptomForm(input: {

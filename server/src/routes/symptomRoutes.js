@@ -52,6 +52,9 @@ function asyncHandler(handler) {
  *   createLog?: typeof createSymptomLog,
  *   getLogsByPatient?: typeof getSymptomsByPatient,
  *   getTrendsByPatient?: typeof getSeverityTrendsByPatient,
+ *   getPatient?: typeof getPatientById,
+ *   requirePatient?: typeof requirePatientById,
+ *   savePatient?: typeof upsertPatient,
  *   isDbReady?: () => boolean,
  *   getDbStatus?: () => string,
  * }} [deps]
@@ -66,6 +69,21 @@ export function createSymptomRouter(deps = {}) {
   const savePatient = deps.savePatient ?? upsertPatient;
   const isDbReady = deps.isDbReady ?? (() => true);
   const getDbStatus = deps.getDbStatus ?? (() => 'connected');
+
+  async function sendPatientSymptoms(rawPatientId, res) {
+    const patientId = requireValidPatientId(rawPatientId);
+    const [logs, patient] = await Promise.all([
+      getLogsByPatient(patientId),
+      getPatient(patientId),
+    ]);
+
+    res.status(200).json({
+      patientId,
+      patientName: patient?.name ?? null,
+      count: logs.length,
+      logs,
+    });
+  }
 
   router.get('/health', (_req, res) => {
     res.status(200).json({
@@ -120,38 +138,14 @@ export function createSymptomRouter(deps = {}) {
   router.get(
     '/symptoms',
     asyncHandler(async (req, res) => {
-      const patientId = requireValidPatientId(
-        req.query.patientId ?? req.query.patient_id
-      );
-      const [logs, patient] = await Promise.all([
-        getLogsByPatient(patientId),
-        getPatient(patientId),
-      ]);
-
-      res.status(200).json({
-        patientId,
-        patientName: patient?.name ?? null,
-        count: logs.length,
-        logs,
-      });
+      await sendPatientSymptoms(req.query.patientId ?? req.query.patient_id, res);
     })
   );
 
   router.get(
     '/patients/:patientId/symptoms',
     asyncHandler(async (req, res) => {
-      const patientId = requireValidPatientId(req.params.patientId);
-      const [logs, patient] = await Promise.all([
-        getLogsByPatient(patientId),
-        getPatient(patientId),
-      ]);
-
-      res.status(200).json({
-        patientId,
-        patientName: patient?.name ?? null,
-        count: logs.length,
-        logs,
-      });
+      await sendPatientSymptoms(req.params.patientId, res);
     })
   );
 

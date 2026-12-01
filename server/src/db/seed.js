@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { connectDb, disconnectDb } from './connectDb.js';
 import { Patient } from '../models/Patient.js';
 import { SymptomLog } from '../models/SymptomLog.js';
@@ -137,8 +139,9 @@ async function runSeed() {
 }
 
 const isDirectExecution =
-  process.argv[1] &&
-  import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'));
+  Boolean(process.argv[1]) &&
+  pathToFileURL(path.resolve(process.argv[1])).href.toLowerCase() ===
+    import.meta.url.toLowerCase();
 
 if (isDirectExecution) {
   runSeed();
