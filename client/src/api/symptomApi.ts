@@ -1,14 +1,17 @@
 import type {
   CreateSymptomPayload,
   CreateSymptomResponse,
+  PatientProfile,
   SymptomsListResponse,
   TrendsResponse,
+  UpsertPatientResponse,
 } from '../types/symptom';
 
 export type ApiErrorKind =
   | 'NETWORK_ERROR'
   | 'TIMEOUT'
   | 'VALIDATION_ERROR'
+  | 'NOT_FOUND'
   | 'CONFLICT_ERROR'
   | 'SERVER_ERROR';
 
@@ -70,9 +73,11 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
       const kind: ApiErrorKind =
         response.status === 400
           ? 'VALIDATION_ERROR'
-          : response.status === 409
-            ? 'CONFLICT_ERROR'
-            : 'SERVER_ERROR';
+          : response.status === 404
+            ? 'NOT_FOUND'
+            : response.status === 409
+              ? 'CONFLICT_ERROR'
+              : 'SERVER_ERROR';
 
       throw new ApiError(serverMessage, kind, response.status, details);
     }
@@ -95,6 +100,37 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   } finally {
     clearTimeout(timeoutId);
   }
+}
+
+/**
+ * Looks up a registered patient profile by exact patientId. Returns null if not registered yet.
+ */
+export async function fetchPatientProfile(
+  patientId: string
+): Promise<PatientProfile | null> {
+  const encoded = encodeURIComponent(patientId.trim());
+  try {
+    return await requestJson<PatientProfile>(`/api/patients/${encoded}`);
+  } catch (err) {
+    if (err instanceof ApiError && err.kind === 'NOT_FOUND') {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Creates or updates a patient's name for an exact patientId.
+ */
+export function savePatientProfile(
+  patientId: string,
+  name: string
+): Promise<UpsertPatientResponse> {
+  const encoded = encodeURIComponent(patientId.trim());
+  return requestJson<UpsertPatientResponse>(`/api/patients/${encoded}`, {
+    method: 'PUT',
+    body: JSON.stringify({ name: name.trim() }),
+  });
 }
 
 /**

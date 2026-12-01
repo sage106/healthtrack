@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/symptomApi';
 import {
   getSeverityMeta,
@@ -8,9 +8,12 @@ import {
 
 interface SymptomFormProps {
   patientId: string;
+  resolvedPatientName: string | null;
+  isCheckingPatient: boolean;
   onPatientIdChange: (nextId: string) => void;
   onSubmitLog: (payload: {
     patientId: string;
+    patientName?: string;
     description: string;
     severity: number;
     timestamp?: string;
@@ -22,16 +25,28 @@ const SEVERITY_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 export function SymptomForm({
   patientId,
+  resolvedPatientName,
+  isCheckingPatient,
   onPatientIdChange,
   onSubmitLog,
   isSubmitting,
 }: SymptomFormProps) {
+  const [patientNameInput, setPatientNameInput] = useState('');
   const [description, setDescription] = useState('');
   const [severityInput, setSeverityInput] = useState('5');
   const [customTimestamp, setCustomTimestamp] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FormValidationErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const isRegisteredPatient = Boolean(resolvedPatientName);
+
+  useEffect(() => {
+    if (resolvedPatientName) {
+      setPatientNameInput('');
+      setFieldErrors((prev) => ({ ...prev, patientName: undefined }));
+    }
+  }, [resolvedPatientName]);
 
   const numericSeverity = Number(severityInput);
   const severityBadge =
@@ -43,8 +58,11 @@ export function SymptomForm({
     setSubmitError(null);
     setSuccessMessage(null);
 
+    const requirePatientName = !isRegisteredPatient;
     const clientErrors = validateSymptomForm({
       patientId,
+      patientName: patientNameInput,
+      requirePatientName,
       description,
       severity: severityInput,
       timestamp: customTimestamp,
@@ -60,6 +78,7 @@ export function SymptomForm({
     try {
       await onSubmitLog({
         patientId: patientId.trim(),
+        ...(requirePatientName ? { patientName: patientNameInput.trim() } : {}),
         description: description.trim(),
         severity: Number(severityInput.trim()),
         ...(customTimestamp.trim()
@@ -70,6 +89,7 @@ export function SymptomForm({
       setDescription('');
       setSeverityInput('5');
       setCustomTimestamp('');
+      setPatientNameInput('');
       setSuccessMessage('Symptom log saved and added to the patient record.');
     } catch (err) {
       if (err instanceof ApiError) {
@@ -96,7 +116,8 @@ export function SymptomForm({
         <div>
           <h2 id="log-symptom-heading">Log a Symptom</h2>
           <p className="card-subtitle">
-            Record how you feel now so your care team can spot patterns early.
+            Enter a Patient ID to look up an existing patient or register a new
+            one.
           </p>
         </div>
       </div>
@@ -143,9 +164,14 @@ export function SymptomForm({
 
       <form onSubmit={handleSubmit} noValidate className="symptom-form">
         <div className="form-group">
-          <label htmlFor="patient-id-input">
-            Patient ID <span className="required-mark">*</span>
-          </label>
+          <div className="label-row">
+            <label htmlFor="patient-id-input">
+              Patient ID <span className="required-mark">*</span>
+            </label>
+            {isCheckingPatient && (
+              <span className="helper-text">Looking up ID...</span>
+            )}
+          </div>
           <input
             id="patient-id-input"
             name="patientId"
@@ -166,6 +192,43 @@ export function SymptomForm({
             </p>
           )}
         </div>
+
+        {isRegisteredPatient ? (
+          <div className="patient-resolved-box" role="status">
+            <span className="patient-resolved-label">Registered Patient</span>
+            <strong className="patient-resolved-name">{resolvedPatientName}</strong>
+          </div>
+        ) : (
+          <div className="form-group">
+            <div className="label-row">
+              <label htmlFor="patient-name-input">
+                Patient Name <span className="required-mark">*</span>
+              </label>
+              <span className="helper-text">Required for new Patient IDs</span>
+            </div>
+            <input
+              id="patient-name-input"
+              name="patientName"
+              type="text"
+              value={patientNameInput}
+              onChange={(e) => {
+                setPatientNameInput(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, patientName: undefined }));
+              }}
+              placeholder="e.g. Maya Lin"
+              maxLength={100}
+              aria-invalid={Boolean(fieldErrors.patientName)}
+              aria-describedby={
+                fieldErrors.patientName ? 'patient-name-error' : undefined
+              }
+            />
+            {fieldErrors.patientName && (
+              <p id="patient-name-error" className="field-error">
+                {fieldErrors.patientName}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="form-group">
           <div className="label-row">

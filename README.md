@@ -4,7 +4,8 @@
 
 ## Features
 
-- **Patient Symptom Logging (`POST /api/symptoms`)**: Validates `patientId`, non-empty `description` (max 500 chars), integer `severity` (1–10), and optional ISO-8601 `timestamp`. Automatically generates unique millisecond timestamps per patient if omitted and rejects explicit duplicates with `409 Conflict`.
+- **Patient Identity & Name Resolution (`GET/PUT /api/patients/:patientId`)**: Every Patient ID has a non-empty `name` stored in a dedicated `patients` collection (non-unique name so multiple Patient IDs can safely share the same name). Lookup is strictly by `patientId`, after which the resolved name appears across the dashboard header, trend chart, history table, and form.
+- **Patient Symptom Logging (`POST /api/symptoms`)**: Validates `patientId`, `patientName` (required when registering a new Patient ID), non-empty `description` (max 500 chars), integer `severity` (1–10), and optional ISO-8601 `timestamp`. Automatically generates unique millisecond timestamps per patient if omitted and rejects explicit duplicates with `409 Conflict`.
 - **Chronological Patient History (`GET /api/symptoms?patientId=...`)**: Returns all symptom logs for a patient sorted strictly in **ascending order by timestamp**, placing the latest entries at the bottom of the UI table.
 - **30-Day Severity Trend Visualization (`GET /api/patients/:patientId/trends?days=30`)**: Uses a MongoDB aggregation pipeline (`$match` + `$group` by UTC date) to compute daily average, min, and max severity over the last 30 days alongside provider insights (total logs, 30-day average, 7-day average, peak/latest severity).
 - **Resilient Frontend Error Handling**: Preserves form input on failure, highlights field-level validation issues, handles network/timeout/server outages with `role="alert"` banners, and provides one-click retry.
@@ -94,7 +95,9 @@ npm run seed
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Service and MongoDB connection status |
-| `POST` | `/api/symptoms` | Create a symptom log (`patientId`, `description`, `severity` 1–10, optional `timestamp`) |
+| `GET` | `/api/patients/:patientId` | Look up a patient profile (`patientId`, `name`) by exact ID |
+| `PUT` | `/api/patients/:patientId` | Create or update a patient's name for an exact `patientId` |
+| `POST` | `/api/symptoms` | Create a symptom log (`patientId`, `patientName` for new IDs, `description`, `severity` 1–10, optional `timestamp`) |
 | `GET` | `/api/symptoms?patientId=PAT-1001` | Retrieve patient logs sorted ascending by `timestamp` |
 | `GET` | `/api/patients/:patientId/symptoms` | Alias for retrieving patient logs sorted ascending by `timestamp` |
 | `GET` | `/api/patients/:patientId/trends?days=30` | Daily average severity points & provider summary for trailing `days` |

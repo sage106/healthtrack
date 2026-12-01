@@ -5,6 +5,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export interface FormValidationErrors {
   patientId?: string;
+  patientName?: string;
   description?: string;
   severity?: string;
   timestamp?: string;
@@ -29,12 +30,15 @@ export interface ChartDaySlot {
  */
 export function validateSymptomForm(input: {
   patientId: string;
+  patientName?: string;
+  requirePatientName?: boolean;
   description: string;
   severity: number | string;
   timestamp?: string;
 }): FormValidationErrors {
   const errors: FormValidationErrors = {};
   const trimmedPatient = input.patientId.trim();
+  const trimmedName = (input.patientName ?? '').trim();
   const trimmedDescription = input.description.trim();
 
   if (!trimmedPatient) {
@@ -44,6 +48,16 @@ export function validateSymptomForm(input: {
   } else if (!PATIENT_ID_PATTERN.test(trimmedPatient)) {
     errors.patientId =
       'Patient ID may only contain letters, numbers, hyphens, and underscores.';
+  }
+
+  if (input.requirePatientName) {
+    if (!trimmedName) {
+      errors.patientName = 'Patient name is required for a new Patient ID.';
+    } else if (trimmedName.length > 100) {
+      errors.patientName = 'Patient name must be 100 characters or fewer.';
+    }
+  } else if (trimmedName.length > 100) {
+    errors.patientName = 'Patient name must be 100 characters or fewer.';
   }
 
   if (!trimmedDescription) {
@@ -71,6 +85,21 @@ export function validateSymptomForm(input: {
   }
 
   return errors;
+}
+
+/**
+ * Formats a patient display label pairing name and ID so duplicate names stay unambiguous.
+ */
+export function formatPatientDisplay(
+  patientId: string,
+  patientName: string | null | undefined
+): string {
+  const id = patientId.trim();
+  const name = patientName?.trim();
+  if (!id) {
+    return '—';
+  }
+  return name ? `${name} (${id})` : id;
 }
 
 /**

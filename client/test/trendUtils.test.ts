@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildThirtyDaySeries,
+  formatPatientDisplay,
   getSeverityMeta,
   validateSymptomForm,
 } from '../src/utils/trendUtils';
@@ -15,6 +16,26 @@ describe('validateSymptomForm', () => {
     expect(errors).toEqual({});
   });
 
+  it('requires patientName when registering a new Patient ID', () => {
+    const missing = validateSymptomForm({
+      patientId: 'PAT-2045',
+      patientName: '   ',
+      requirePatientName: true,
+      description: 'Mild cough',
+      severity: '3',
+    });
+    expect(missing.patientName).toBeTruthy();
+
+    const valid = validateSymptomForm({
+      patientId: 'PAT-2045',
+      patientName: 'Maya Lin',
+      requirePatientName: true,
+      description: 'Mild cough',
+      severity: '3',
+    });
+    expect(valid).toEqual({});
+  });
+
   it('catches empty description and out-of-range severity', () => {
     const errors = validateSymptomForm({
       patientId: 'PAT-1001',
@@ -23,6 +44,13 @@ describe('validateSymptomForm', () => {
     });
     expect(errors.description).toBeTruthy();
     expect(errors.severity).toBeTruthy();
+  });
+});
+
+describe('formatPatientDisplay', () => {
+  it('pairs patient name with ID when available', () => {
+    expect(formatPatientDisplay('PAT-1001', 'Maya Lin')).toBe('Maya Lin (PAT-1001)');
+    expect(formatPatientDisplay('PAT-1001', null)).toBe('PAT-1001');
   });
 });
 

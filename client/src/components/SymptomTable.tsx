@@ -1,8 +1,13 @@
 import type { SymptomLog } from '../types/symptom';
-import { formatDisplayTimestamp, getSeverityMeta } from '../utils/trendUtils';
+import {
+  formatDisplayTimestamp,
+  formatPatientDisplay,
+  getSeverityMeta,
+} from '../utils/trendUtils';
 
 interface SymptomTableProps {
   patientId: string;
+  patientName: string | null;
   logs: SymptomLog[];
   isLoading: boolean;
   loadError: string | null;
@@ -12,19 +17,22 @@ interface SymptomTableProps {
 
 export function SymptomTable({
   patientId,
+  patientName,
   logs,
   isLoading,
   loadError,
   highlightedLogId,
   onRetry,
 }: SymptomTableProps) {
+  const patientLabel = formatPatientDisplay(patientId, patientName);
+
   return (
     <section className="card table-card" aria-labelledby="symptom-history-heading">
       <div className="card-header">
         <div>
           <h2 id="symptom-history-heading">Symptom History Log</h2>
           <p className="card-subtitle">
-            Chronological entries for <strong>{patientId || '—'}</strong> (oldest
+            Chronological entries for <strong>{patientLabel}</strong> (oldest
             first, latest entry at the bottom).
           </p>
         </div>
@@ -55,7 +63,7 @@ export function SymptomTable({
       ) : logs.length === 0 ? (
         <div className="empty-state">
           <p>
-            No symptom logs recorded yet for <strong>{patientId || 'this patient'}</strong>.
+            No symptom logs recorded yet for <strong>{patientLabel}</strong>.
           </p>
           <p className="helper-text">
             Use the form on the left to record a symptom entry, or load sample

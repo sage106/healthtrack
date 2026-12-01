@@ -1,9 +1,14 @@
 import { useMemo, useState } from 'react';
 import type { TrendPoint, TrendSummary } from '../types/symptom';
-import { buildThirtyDaySeries, type ChartDaySlot } from '../utils/trendUtils';
+import {
+  buildThirtyDaySeries,
+  formatPatientDisplay,
+  type ChartDaySlot,
+} from '../utils/trendUtils';
 
 interface SeverityTrendChartProps {
   patientId: string;
+  patientName: string | null;
   points: TrendPoint[];
   summary: TrendSummary | null;
   isLoading: boolean;
@@ -31,11 +36,13 @@ function yForSeverity(severity: number): number {
 
 export function SeverityTrendChart({
   patientId,
+  patientName,
   points,
   summary,
   isLoading,
 }: SeverityTrendChartProps) {
   const [hoveredSlot, setHoveredSlot] = useState<ChartDaySlot | null>(null);
+  const patientLabel = formatPatientDisplay(patientId, patientName);
 
   const slots = useMemo(() => buildThirtyDaySeries(points), [points]);
 
@@ -73,7 +80,7 @@ export function SeverityTrendChart({
           <h2 id="trend-chart-heading">30-Day Severity Trend &amp; Provider Insights</h2>
           <p className="card-subtitle">
             Daily average symptom severity (1–10) for{' '}
-            <strong>{patientId || '—'}</strong> over the last 30 days.
+            <strong>{patientLabel}</strong> over the last 30 days.
           </p>
         </div>
       </div>
@@ -116,7 +123,7 @@ export function SeverityTrendChart({
       ) : activePoints.length === 0 ? (
         <div className="empty-state">
           No symptom logs found in the last 30 days for{' '}
-          <strong>{patientId || 'this patient'}</strong>. Add entries to plot the
+          <strong>{patientLabel}</strong>. Add entries to plot the
           severity trend line.
         </div>
       ) : (

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, fetchSymptoms, submitSymptom } from '../src/api/symptomApi';
+import {
+  ApiError,
+  fetchPatientProfile,
+  fetchSymptoms,
+  savePatientProfile,
+  submitSymptom,
+} from '../src/api/symptomApi';
 
 describe('symptomApi error handling', () => {
   afterEach(() => {
@@ -80,5 +86,43 @@ describe('symptomApi error handling', () => {
     const result = await fetchSymptoms('PAT-1001');
     expect(result.count).toBe(1);
     expect(result.logs[0].description).toBe('Headache');
+  });
+
+  it('resolves patient profiles on 200 and returns null on 404', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ patientId: 'PAT-1001', name: 'Maya Lin' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ error: 'Not found' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              message: 'Patient profile saved successfully.',
+              data: { patientId: 'PAT-1001', name: 'Maya Lin-Park' },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        )
+    );
+
+    const found = await fetchPatientProfile('PAT-1001');
+    expect(found?.name).toBe('Maya Lin');
+
+    const missing = await fetchPatientProfile('PAT-9999');
+    expect(missing).toBeNull();
+
+    const updated = await savePatientProfile('PAT-1001', 'Maya Lin-Park');
+    expect(updated.data.name).toBe('Maya Lin-Park');
   });
 });
