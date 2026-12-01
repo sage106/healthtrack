@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { ServiceUnavailableError, ValidationError } from '../errors/AppError.js';
 import {
+  getPatientById,
+  requirePatientById,
+  upsertPatient,
+} from '../services/patientService.js';
+import {
   createSymptomLog,
   getSeverityTrendsByPatient,
   getSymptomsByPatient,
@@ -9,6 +14,7 @@ import {
   validateCreateSymptomInput,
   validatePatientId,
   validateTrendDays,
+  validateUpsertPatientInput,
 } from '../validation/symptomValidator.js';
 
 /**
@@ -55,6 +61,9 @@ export function createSymptomRouter(deps = {}) {
   const createLog = deps.createLog ?? createSymptomLog;
   const getLogsByPatient = deps.getLogsByPatient ?? getSymptomsByPatient;
   const getTrendsByPatient = deps.getTrendsByPatient ?? getSeverityTrendsByPatient;
+  const getPatient = deps.getPatient ?? getPatientById;
+  const requirePatient = deps.requirePatient ?? requirePatientById;
+  const savePatient = deps.savePatient ?? upsertPatient;
   const isDbReady = deps.isDbReady ?? (() => true);
   const getDbStatus = deps.getDbStatus ?? (() => 'connected');
 
@@ -73,6 +82,27 @@ export function createSymptomRouter(deps = {}) {
     }
     return next();
   });
+
+  router.get(
+    '/patients/:patientId',
+    asyncHandler(async (req, res) => {
+      const patientId = requireValidPatientId(req.params.patientId);
+      const patient = await requirePatient(patientId);
+      res.status(200).json(patient);
+    })
+  );
+
+  router.put(
+    '/patients/:patientId',
+    asyncHandler(async (req, res) => {
+      const validated = validateUpsertPatientInput(req.params.patientId, req.body);
+      const saved = await savePatient(validated);
+      res.status(200).json({
+        message: 'Patient profile saved successfully.',
+        data: saved,
+      });
+    })
+  );
 
   router.post(
     '/symptoms',
@@ -93,10 +123,14 @@ export function createSymptomRouter(deps = {}) {
       const patientId = requireValidPatientId(
         req.query.patientId ?? req.query.patient_id
       );
-      const logs = await getLogsByPatient(patientId);
+      const [logs, patient] = await Promise.all([
+        getLogsByPatient(patientId),
+        getPatient(patientId),
+      ]);
 
       res.status(200).json({
         patientId,
+        patientName: patient?.name ?? null,
         count: logs.length,
         logs,
       });
@@ -107,10 +141,14 @@ export function createSymptomRouter(deps = {}) {
     '/patients/:patientId/symptoms',
     asyncHandler(async (req, res) => {
       const patientId = requireValidPatientId(req.params.patientId);
-      const logs = await getLogsByPatient(patientId);
+      const [logs, patient] = await Promise.all([
+        getLogsByPatient(patientId),
+        getPatient(patientId),
+      ]);
 
       res.status(200).json({
         patientId,
+        patientName: patient?.name ?? null,
         count: logs.length,
         logs,
       });
@@ -122,9 +160,15 @@ export function createSymptomRouter(deps = {}) {
     asyncHandler(async (req, res) => {
       const patientId = requireValidPatientId(req.params.patientId);
       const days = validateTrendDays(req.query.days, 30);
-      const trends = await getTrendsByPatient(patientId, days);
+      const [trends, patient] = await Promise.all([
+        getTrendsByPatient(patientId, days),
+        getPatient(patientId),
+      ]);
 
-      res.status(200).json(trends);
+      res.status(200).json({
+        ...trends,
+        patientName: patient?.name ?? null,
+      });
     })
   );
 

@@ -34,6 +34,15 @@ export class ConflictError extends AppError {
 }
 
 /**
+ * Raised when a requested patient profile is not found.
+ */
+export class NotFoundError extends AppError {
+  constructor(message = 'Patient record not found.') {
+    super(message, 404);
+  }
+}
+
+/**
  * Raised when the MongoDB Atlas connection is unavailable.
  */
 export class ServiceUnavailableError extends AppError {

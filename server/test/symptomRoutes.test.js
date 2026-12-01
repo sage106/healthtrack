@@ -2,10 +2,63 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
 import {
+  getPatientById,
+  requirePatientById,
+  upsertPatient,
+} from '../src/services/patientService.js';
+import {
   createSymptomLog,
   getSeverityTrendsByPatient,
   getSymptomsByPatient,
 } from '../src/services/symptomService.js';
+
+/**
+ * Lightweight in-memory Mongoose-compatible Patient store for fast HTTP route testing.
+ */
+function createInMemoryPatientModel() {
+  const patients = new Map();
+
+  return {
+    findOne(filter) {
+      const match = patients.get(filter.patientId) ?? null;
+      return {
+        lean: async () => (match ? { ...match } : null),
+      };
+    },
+    async create(payload) {
+      if (patients.has(payload.patientId)) {
+        const dupErr = new Error('E11000 duplicate key error');
+        dupErr.code = 11000;
+        throw dupErr;
+      }
+      const now = new Date();
+      const doc = {
+        patientId: payload.patientId,
+        name: payload.name,
+        createdAt: now,
+        updatedAt: now,
+      };
+      patients.set(payload.patientId, doc);
+      return doc;
+    },
+    findOneAndUpdate(filter, update) {
+      const existing = patients.get(filter.patientId);
+      const now = new Date();
+      const doc = existing
+        ? { ...existing, name: update.$set.name, updatedAt: now }
+        : {
+            patientId: update.$setOnInsert.patientId,
+            name: update.$set.name,
+            createdAt: now,
+            updatedAt: now,
+          };
+      patients.set(filter.patientId, doc);
+      return {
+        lean: async () => ({ ...doc }),
+      };
+    },
+  };
+}
 
 /**
  * Lightweight in-memory Mongoose-compatible SymptomLog store for fast HTTP route testing.
@@ -142,6 +195,19 @@ function createInMemorySymptomModel() {
   };
 }
 
+function buildDeps(model, patientModel) {
+  return {
+    isDbReady: () => true,
+    createLog: (input) => createSymptomLog(input, model, patientModel),
+    getLogsByPatient: (pid) => getSymptomsByPatient(pid, model),
+    getTrendsByPatient: (pid, days) =>
+      getSeverityTrendsByPatient(pid, days, model),
+    getPatient: (pid) => getPatientById(pid, patientModel),
+    requirePatient: (pid) => requirePatientById(pid, patientModel),
+    savePatient: (input) => upsertPatient(input, patientModel),
+  };
+}
+
 async function withServer(options, run) {
   const app = createApp(options);
   const server = await new Promise((resolve) => {
@@ -156,107 +222,165 @@ async function withServer(options, run) {
   }
 }
 
-test('stores 5+ logs with unique timestamps and returns them sorted ascending', async () => {
+test('requires patientName for a new patientId and resolves name on subsequent logs & lookups', async () => {
   const model = createInMemorySymptomModel();
+  const patientModel = createInMemoryPatientModel();
 
-  await withServer(
-    {
-      symptomDeps: {
-        isDbReady: () => true,
-        createLog: (input) => createSymptomLog(input, model),
-        getLogsByPatient: (pid) => getSymptomsByPatient(pid, model),
-        getTrendsByPatient: (pid, days) =>
-          getSeverityTrendsByPatient(pid, days, model),
-      },
-    },
-    async (baseUrl) => {
-      // Submit 5 entries out of chronological order
-      const entries = [
-        { patientId: 'PAT-500', description: 'Day 3 evening pain', severity: 6, timestamp: '2026-11-28T18:00:00.000Z' },
-        { patientId: 'PAT-500', description: 'Day 1 morning headache', severity: 4, timestamp: '2026-11-26T08:00:00.000Z' },
-        { patientId: 'PAT-500', description: 'Day 2 afternoon dizziness', severity: 7, timestamp: '2026-11-27T14:30:00.000Z' },
-        { patientId: 'PAT-500', description: 'Day 5 mild fatigue', severity: 3, timestamp: '2026-11-30T09:15:00.000Z' },
-        { patientId: 'PAT-500', description: 'Day 4 morning nausea', severity: 5, timestamp: '2026-11-29T07:45:00.000Z' },
-      ];
+  await withServer({ symptomDeps: buildDeps(model, patientModel) }, async (baseUrl) => {
+    // Unknown patient returns 404
+    const notFound = await fetch(`${baseUrl}/api/patients/PAT-NEW`);
+    assert.equal(notFound.status, 404);
 
-      for (const payload of entries) {
-        const res = await fetch(`${baseUrl}/api/symptoms`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        assert.equal(res.status, 201);
-        const json = await res.json();
-        assert.equal(json.message, 'Symptom log recorded successfully.');
-        assert.equal(json.data.patientId, 'PAT-500');
-      }
+    // Submitting a symptom for an unregistered patient without a name fails with 400
+    const missingName = await fetch(`${baseUrl}/api/symptoms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: 'PAT-NEW',
+        description: 'Headache',
+        severity: 4,
+      }),
+    });
+    assert.equal(missingName.status, 400);
+    const missingNameJson = await missingName.json();
+    assert.match(missingNameJson.error, /name is required/i);
 
-      const listRes = await fetch(`${baseUrl}/api/symptoms?patientId=PAT-500`);
-      assert.equal(listRes.status, 200);
-      const listJson = await listRes.json();
+    // First entry with patientName registers the patient
+    const first = await fetch(`${baseUrl}/api/symptoms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: 'PAT-NEW',
+        patientName: 'Maya Lin',
+        description: 'Headache',
+        severity: 4,
+      }),
+    });
+    assert.equal(first.status, 201);
+    const firstJson = await first.json();
+    assert.equal(firstJson.data.patientName, 'Maya Lin');
 
-      assert.equal(listJson.count, 5);
-      const timestamps = listJson.logs.map((l) => l.timestamp);
-      assert.deepEqual(timestamps, [
+    // Subsequent entries for the registered patient succeed without repeating patientName
+    const second = await fetch(`${baseUrl}/api/symptoms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: 'PAT-NEW',
+        description: 'Neck stiffness',
+        severity: 3,
+      }),
+    });
+    assert.equal(second.status, 201);
+
+    // Two distinct patientIds can share the exact same patient name
+    const sameNameOtherId = await fetch(`${baseUrl}/api/patients/PAT-OTHER`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Maya Lin' }),
+    });
+    assert.equal(sameNameOtherId.status, 200);
+    const profileRes = await fetch(`${baseUrl}/api/patients/PAT-NEW`);
+    assert.equal(profileRes.status, 200);
+    const profileJson = await profileRes.json();
+    assert.equal(profileJson.name, 'Maya Lin');
+  });
+});
+
+test('stores 5+ logs with unique timestamps and returns them sorted ascending with patientName', async () => {
+  const model = createInMemorySymptomModel();
+  const patientModel = createInMemoryPatientModel();
+
+  await withServer({ symptomDeps: buildDeps(model, patientModel) }, async (baseUrl) => {
+    const entries = [
+      { patientId: 'PAT-500', patientName: 'John Smith', description: 'Day 3 evening pain', severity: 6, timestamp: '2026-11-28T18:00:00.000Z' },
+      { patientId: 'PAT-500', description: 'Day 1 morning headache', severity: 4, timestamp: '2026-11-26T08:00:00.000Z' },
+      { patientId: 'PAT-500', description: 'Day 2 afternoon dizziness', severity: 7, timestamp: '2026-11-27T14:30:00.000Z' },
+      { patientId: 'PAT-500', description: 'Day 5 mild fatigue', severity: 3, timestamp: '2026-11-30T09:15:00.000Z' },
+      { patientId: 'PAT-500', description: 'Day 4 morning nausea', severity: 5, timestamp: '2026-11-29T07:45:00.000Z' },
+    ];
+
+    for (const payload of entries) {
+      const res = await fetch(`${baseUrl}/api/symptoms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      assert.equal(res.status, 201);
+      const json = await res.json();
+      assert.equal(json.message, 'Symptom log recorded successfully.');
+      assert.equal(json.data.patientId, 'PAT-500');
+      assert.equal(json.data.patientName, 'John Smith');
+    }
+
+    const listRes = await fetch(`${baseUrl}/api/symptoms?patientId=PAT-500`);
+    assert.equal(listRes.status, 200);
+    const listJson = await listRes.json();
+
+    assert.equal(listJson.patientName, 'John Smith');
+    assert.equal(listJson.count, 5);
+    assert.deepEqual(
+      listJson.logs.map((l) => l.timestamp),
+      [
         '2026-11-26T08:00:00.000Z',
         '2026-11-27T14:30:00.000Z',
         '2026-11-28T18:00:00.000Z',
         '2026-11-29T07:45:00.000Z',
         '2026-11-30T09:15:00.000Z',
-      ]);
+      ]
+    );
 
-      // Verify duplicate timestamp for the same patient returns 409 Conflict
-      const dupRes = await fetch(`${baseUrl}/api/symptoms`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entries[0]),
-      });
-      assert.equal(dupRes.status, 409);
-    }
-  );
+    const dupRes = await fetch(`${baseUrl}/api/symptoms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(entries[0]),
+    });
+    assert.equal(dupRes.status, 409);
+  });
 });
 
 test('returns 400 validation errors for invalid payloads and malformed JSON', async () => {
   const model = createInMemorySymptomModel();
+  const patientModel = createInMemoryPatientModel();
 
-  await withServer(
-    {
-      symptomDeps: {
-        isDbReady: () => true,
-        createLog: (input) => createSymptomLog(input, model),
-        getLogsByPatient: (pid) => getSymptomsByPatient(pid, model),
-      },
-    },
-    async (baseUrl) => {
-      const emptyDesc = await fetch(`${baseUrl}/api/symptoms`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ patientId: 'PAT-1', description: '   ', severity: 5 }),
-      });
-      assert.equal(emptyDesc.status, 400);
-      const emptyDescJson = await emptyDesc.json();
-      assert.match(emptyDescJson.error, /description/i);
+  await withServer({ symptomDeps: buildDeps(model, patientModel) }, async (baseUrl) => {
+    const emptyDesc = await fetch(`${baseUrl}/api/symptoms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: 'PAT-1',
+        patientName: 'Alex Rivera',
+        description: '   ',
+        severity: 5,
+      }),
+    });
+    assert.equal(emptyDesc.status, 400);
+    const emptyDescJson = await emptyDesc.json();
+    assert.match(emptyDescJson.error, /description/i);
 
-      const badSeverity = await fetch(`${baseUrl}/api/symptoms`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ patientId: 'PAT-1', description: 'Cough', severity: 11 }),
-      });
-      assert.equal(badSeverity.status, 400);
-      const badSeverityJson = await badSeverity.json();
-      assert.match(badSeverityJson.error, /between 1 and 10/i);
+    const badSeverity = await fetch(`${baseUrl}/api/symptoms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: 'PAT-1',
+        patientName: 'Alex Rivera',
+        description: 'Cough',
+        severity: 11,
+      }),
+    });
+    assert.equal(badSeverity.status, 400);
+    const badSeverityJson = await badSeverity.json();
+    assert.match(badSeverityJson.error, /between 1 and 10/i);
 
-      const badJson = await fetch(`${baseUrl}/api/symptoms`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{bad-json',
-      });
-      assert.equal(badJson.status, 400);
+    const badJson = await fetch(`${baseUrl}/api/symptoms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{bad-json',
+    });
+    assert.equal(badJson.status, 400);
 
-      const missingPatientQuery = await fetch(`${baseUrl}/api/symptoms`);
-      assert.equal(missingPatientQuery.status, 400);
-    }
-  );
+    const missingPatientQuery = await fetch(`${baseUrl}/api/symptoms`);
+    assert.equal(missingPatientQuery.status, 400);
+  });
 });
 
 test('returns 503 when database connection is unavailable', async () => {
@@ -281,16 +405,19 @@ test('returns 503 when database connection is unavailable', async () => {
 
 test('computes daily average severity trends for the trailing 30 days', async () => {
   const model = createInMemorySymptomModel();
+  const patientModel = createInMemoryPatientModel();
   const refNow = new Date('2026-12-01T12:00:00.000Z');
 
   await createSymptomLog(
     {
       patientId: 'PAT-TREND',
+      patientName: 'Samira Patel',
       description: 'Older than 30 days (excluded from 30d window)',
       severity: 9,
       timestamp: new Date('2026-10-20T09:00:00.000Z'),
     },
-    model
+    model,
+    patientModel
   );
   await createSymptomLog(
     {
@@ -299,7 +426,8 @@ test('computes daily average severity trends for the trailing 30 days', async ()
       severity: 4,
       timestamp: new Date('2026-11-30T08:00:00.000Z'),
     },
-    model
+    model,
+    patientModel
   );
   await createSymptomLog(
     {
@@ -308,7 +436,8 @@ test('computes daily average severity trends for the trailing 30 days', async ()
       severity: 8,
       timestamp: new Date('2026-11-30T20:00:00.000Z'),
     },
-    model
+    model,
+    patientModel
   );
   await createSymptomLog(
     {
@@ -317,7 +446,8 @@ test('computes daily average severity trends for the trailing 30 days', async ()
       severity: 3,
       timestamp: new Date('2026-12-01T09:00:00.000Z'),
     },
-    model
+    model,
+    patientModel
   );
 
   const trends = await getSeverityTrendsByPatient('PAT-TREND', 30, model, refNow);

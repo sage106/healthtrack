@@ -2,6 +2,7 @@ import { ValidationError } from '../errors/AppError.js';
 
 const PATIENT_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const MAX_PATIENT_ID_LENGTH = 64;
+const MAX_PATIENT_NAME_LENGTH = 100;
 const MAX_DESCRIPTION_LENGTH = 500;
 
 /**
@@ -31,6 +32,32 @@ export function validatePatientId(rawPatientId) {
     return {
       value: null,
       error: 'Patient ID may only contain letters, numbers, hyphens, and underscores.',
+    };
+  }
+
+  return { value: trimmed, error: null };
+}
+
+/**
+ * Validates and normalizes a patient name string.
+ *
+ * @param {unknown} rawName
+ * @returns {{ value: string|null, error: string|null }}
+ */
+export function validatePatientName(rawName) {
+  if (typeof rawName !== 'string') {
+    return { value: null, error: 'Patient name is required.' };
+  }
+
+  const trimmed = rawName.trim();
+  if (!trimmed) {
+    return { value: null, error: 'Patient name cannot be empty.' };
+  }
+
+  if (trimmed.length > MAX_PATIENT_NAME_LENGTH) {
+    return {
+      value: null,
+      error: `Patient name must be ${MAX_PATIENT_NAME_LENGTH} characters or fewer.`,
     };
   }
 
@@ -90,10 +117,10 @@ export function validateOptionalTimestamp(rawTimestamp) {
 
 /**
  * Validates the request payload for creating a symptom log.
- * Accepts both `patientId` and `patient_id`.
+ * Accepts both `patientId`/`patient_id` and `patientName`/`patient_name`.
  *
  * @param {unknown} body
- * @returns {{ patientId: string, description: string, severity: number, timestamp: Date|null }}
+ * @returns {{ patientId: string, patientName: string|null, description: string, severity: number, timestamp: Date|null }}
  * @throws {ValidationError}
  */
 export function validateCreateSymptomInput(body) {
@@ -106,6 +133,17 @@ export function validateCreateSymptomInput(body) {
   const patientResult = validatePatientId(rawPatientId);
   if (patientResult.error) {
     details.patientId = patientResult.error;
+  }
+
+  const rawPatientName = body.patientName ?? body.patient_name;
+  let patientName = null;
+  if (rawPatientName !== undefined && rawPatientName !== null) {
+    const nameResult = validatePatientName(rawPatientName);
+    if (nameResult.error) {
+      details.patientName = nameResult.error;
+    } else {
+      patientName = nameResult.value;
+    }
   }
 
   let description = null;
@@ -134,9 +172,45 @@ export function validateCreateSymptomInput(body) {
 
   return {
     patientId: patientResult.value,
+    patientName,
     description,
     severity: severityResult.value,
     timestamp: timestampResult.value,
+  };
+}
+
+/**
+ * Validates the request payload for creating or updating a patient profile.
+ *
+ * @param {unknown} rawPatientId
+ * @param {unknown} body
+ * @returns {{ patientId: string, name: string }}
+ * @throws {ValidationError}
+ */
+export function validateUpsertPatientInput(rawPatientId, body) {
+  const details = {};
+  const idResult = validatePatientId(rawPatientId);
+  if (idResult.error) {
+    details.patientId = idResult.error;
+  }
+
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ValidationError('Request body must be a JSON object.');
+  }
+
+  const nameResult = validatePatientName(body.name ?? body.patientName ?? body.patient_name);
+  if (nameResult.error) {
+    details.name = nameResult.error;
+  }
+
+  const errorKeys = Object.keys(details);
+  if (errorKeys.length > 0) {
+    throw new ValidationError(details[errorKeys[0]], details);
+  }
+
+  return {
+    patientId: idResult.value,
+    name: nameResult.value,
   };
 }
 

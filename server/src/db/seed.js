@@ -1,8 +1,10 @@
 import 'dotenv/config';
 import { connectDb, disconnectDb } from './connectDb.js';
+import { Patient } from '../models/Patient.js';
 import { SymptomLog } from '../models/SymptomLog.js';
 
 const SAMPLE_PATIENT_ID = 'PAT-1001';
+const SAMPLE_PATIENT_NAME = 'Maya Lin';
 
 /**
  * Builds 12 realistic symptom entries spanning the last 30 days for demo purposes.
@@ -104,6 +106,11 @@ export function buildSampleLogs(referenceDate = new Date()) {
 async function runSeed() {
   try {
     await connectDb(process.env.MONGODB_URI);
+    await Patient.updateOne(
+      { patientId: SAMPLE_PATIENT_ID },
+      { $setOnInsert: { patientId: SAMPLE_PATIENT_ID, name: SAMPLE_PATIENT_NAME } },
+      { upsert: true }
+    );
     const sampleLogs = buildSampleLogs();
 
     let inserted = 0;

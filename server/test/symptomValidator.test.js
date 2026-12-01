@@ -4,7 +4,9 @@ import { ValidationError } from '../src/errors/AppError.js';
 import {
   validateCreateSymptomInput,
   validatePatientId,
+  validatePatientName,
   validateTrendDays,
+  validateUpsertPatientInput,
 } from '../src/validation/symptomValidator.js';
 
 test('validatePatientId accepts valid alphanumeric, hyphen, and underscore IDs', () => {
@@ -98,4 +100,26 @@ test('validateTrendDays validates integer bounds 1..365', () => {
   assert.throws(() => validateTrendDays('0', 30), ValidationError);
   assert.throws(() => validateTrendDays('366', 30), ValidationError);
   assert.throws(() => validateTrendDays('abc', 30), ValidationError);
+});
+
+test('validatePatientName and validateUpsertPatientInput validate non-empty names', () => {
+  assert.deepEqual(validatePatientName('  Maya Lin  '), {
+    value: 'Maya Lin',
+    error: null,
+  });
+  assert.ok(validatePatientName('   ').error);
+  assert.ok(validatePatientName(null).error);
+
+  const upserted = validateUpsertPatientInput('PAT-1001', { name: '  John Smith  ' });
+  assert.deepEqual(upserted, { patientId: 'PAT-1001', name: 'John Smith' });
+
+  assert.throws(
+    () => validateCreateSymptomInput({
+      patientId: 'PAT-1001',
+      patientName: '   ',
+      description: 'Headache',
+      severity: 5,
+    }),
+    (err) => err instanceof ValidationError && Boolean(err.details?.patientName)
+  );
 });

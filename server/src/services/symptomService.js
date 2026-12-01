@@ -1,5 +1,7 @@
 import { ConflictError, ValidationError } from '../errors/AppError.js';
+import { Patient } from '../models/Patient.js';
 import { SymptomLog } from '../models/SymptomLog.js';
+import { ensurePatientForSymptom } from './patientService.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -51,13 +53,26 @@ async function resolveUniqueTimestamp(patientId, model) {
 }
 
 /**
- * Persists a validated symptom log to MongoDB.
+ * Persists a validated symptom log to MongoDB after ensuring the patientId has a name.
  *
- * @param {{ patientId: string, description: string, severity: number, timestamp: Date|null }} input
+ * @param {{ patientId: string, patientName?: string|null, description: string, severity: number, timestamp: Date|null }} input
  * @param {typeof SymptomLog} [model=SymptomLog]
- * @returns {Promise<ReturnType<typeof toSymptomDto>>}
+ * @param {typeof Patient} [patientModel=Patient]
+ * @returns {Promise<ReturnType<typeof toSymptomDto> & { patientName: string }>}
  */
-export async function createSymptomLog(input, model = SymptomLog) {
+export async function createSymptomLog(
+  input,
+  model = SymptomLog,
+  patientModel = Patient
+) {
+  const patient = await ensurePatientForSymptom(
+    {
+      patientId: input.patientId,
+      patientName: input.patientName ?? null,
+    },
+    patientModel
+  );
+
   const timestamp =
     input.timestamp ?? (await resolveUniqueTimestamp(input.patientId, model));
 
@@ -69,7 +84,10 @@ export async function createSymptomLog(input, model = SymptomLog) {
       timestamp,
     });
 
-    return toSymptomDto(created);
+    return {
+      ...toSymptomDto(created),
+      patientName: patient.name,
+    };
   } catch (err) {
     if (err?.code === 11000) {
       throw new ConflictError(
