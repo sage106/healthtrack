@@ -1,0 +1,38 @@
+{
+  "name": "healthtrack",
+  "version": "1.0.0",
+  "description": "HealthTrack - MERN patient symptom logging and 30-day severity trend visualization app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n API,UI -c cyan,green \"node --watch server/src/index.js\" \"vite\"",
+    "dev:server": "node --watch server/src/index.js",
+    "dev:client": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "start": "node server/src/index.js",
+    "seed": "node server/src/db/seed.js",
+    "test": "npm run test:server && npm run test:client",
+    "test:server": "node --test server/test/*.test.js",
+    "test:client": "vitest run"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongoose": "^8.12.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "jsdom": "^26.0.0",
+    "mongodb-memory-server": "^10.1.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.1",
+    "vitest": "^3.0.8"
+  }
+}
